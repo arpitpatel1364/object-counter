@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}AI Models{% endblock %}
+{% block page_title %}AI Models{% endblock %}
+
+{% block content %}
+<div id="alert-area" class="mb-16"></div>
+
+<div class="grid-2 mb-24">
+  <!-- Upload -->
+  <div class="card">
+    <div class="card-header"><span class="card-title">Upload Model</span></div>
+    <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+      <input type="file" id="file-input" accept=".pt,.onnx" onchange="handleFile(this)">
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div style="font-weight:700;font-size:15px;margin-bottom:6px;color:var(--text)">Drop model here or click to browse</div>
+      <div style="font-size:12.5px;color:var(--text-muted)">Supports YOLO .pt and .onnx models — class names extracted automatically</div>
+    </div>
+    <div id="upload-progress" class="hidden" style="margin-top:16px">
+      <div style="font-size:13px;color:var(--text-dim);margin-bottom:8px">Uploading & extracting classes…</div>
+      <div style="height:6px;background:var(--bg-3);border-radius:3px;overflow:hidden">
+        <div id="prog-bar" style="height:100%;background:var(--green);border-radius:3px;width:0%;transition:width .3s"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info card -->
+  <div class="card">
+    <div class="card-header"><span class="card-title">How It Works</span></div>
+    <div style="font-size:13px;color:var(--text-dim);line-height:1.8">
+      <p style="margin-bottom:12px">Upload any custom or pre-trained <strong style="color:var(--text)">YOLO</strong> model (.pt or .onnx format). The system extracts all class labels defined in the model architecture.</p>
+      <p style="margin-bottom:12px">When configuring a camera, select the model and choose specific target classes to track — for example, filtering for only <code style="background:var(--bg-3);padding:2px 6px;border-radius:4px;color:var(--green)">person</code> or <code style="background:var(--bg-3);padding:2px 6px;border-radius:4px;color:var(--green)">car</code>.</p>
+      <p>If no custom model is assigned to a camera, the system automatically uses the global default YOLO model.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Models list -->
+<div class="card">
+  <div class="card-header"><span class="card-title">Uploaded Models</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Classes</th><th>File Path</th><th>Uploaded</th><th>Actions</th></tr></thead>
+      <tbody id="models-tbody">
+        <tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:32px">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Class viewer modal -->
+<div class="modal-overlay" id="classes-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Extracted Model Classes</span>
+      <button class="modal-close" onclick="OBT.closeModal('classes-modal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="classes-list" style="display:flex;flex-wrap:wrap;gap:8px;max-height:300px;overflow-y:auto;padding:4px"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const { API, showAlert, openModal, closeModal } = OBT;
+const alertArea = document.getElementById('alert-area');
+
+async function loadModels() {
+  const models = await API.get('/api/models');
+  const tbody = document.getElementById('models-tbody');
+  if (!models.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:40px">No models uploaded yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = models.map(m => {
+    let classes = [];
+    try { classes = JSON.parse(m.classes || '[]'); } catch {}
+    return `<tr>
+      <td><strong>${m.name}</strong></td>
+      <td>
+        <span class="badge badge-blue">${classes.length} classes</span>
+        <button class="btn btn-outline btn-sm" style="margin-left:8px" onclick='showClasses(${JSON.stringify(classes)})'>View</button>
+      </td>
+      <td class="mono" style="font-size:11px;color:var(--text-dim)">${m.file_path}</td>
+      <td style="font-size:12px;color:var(--text-dim)">${m.uploaded_at?.slice(0,16) || '—'}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="deleteModel(${m.id})">Delete</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function showClasses(classes) {
+  document.getElementById('classes-list').innerHTML =
+    classes.map(c => `<span class="badge badge-green">${c}</span>`).join('');
+  openModal('classes-modal');
+}
+
+async function deleteModel(id) {
+  if (!confirm('Delete this model file from disk?')) return;
+  try {
+    await API.del(`/api/models/${id}`);
+    showAlert(alertArea, 'success', 'Model deleted');
+    loadModels();
+  } catch (e) {
+    showAlert(alertArea, 'error', 'Delete failed: ' + e.message);
+  }
+}
+
+async function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const prog = document.getElementById('upload-progress');
+  const bar = document.getElementById('prog-bar');
+  prog.classList.remove('hidden');
+  bar.style.width = '20%';
+
+  const form = new FormData();
+  form.append('file', file);
+  bar.style.width = '60%';
+
+  try {
+    const r = await fetch('/api/models/upload', { method: 'POST', body: form });
+    bar.style.width = '100%';
+    if (!r.ok) throw new Error(await r.text());
+    const data = await r.json();
+    showAlert(alertArea, 'success', `Model uploaded — ${data.classes.length} classes extracted`);
+    loadModels();
+  } catch (e) {
+    showAlert(alertArea, 'error', 'Upload failed: ' + e.message);
+  } finally {
+    setTimeout(() => { prog.classList.add('hidden'); bar.style.width = '0%'; }, 2000);
+    input.value = '';
+  }
+}
+
+// Drag & drop
+const zone = document.getElementById('upload-zone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+zone.addEventListener('drop', e => {
+  e.preventDefault();
+  zone.classList.remove('drag');
+  const dt = e.dataTransfer;
+  if (dt.files[0]) handleFile({ files: dt.files });
+});
+
+loadModels();
+</script>
+{% endblock %}
+

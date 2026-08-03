@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+{% block page_title %}Analytics & Reports{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-24">
+  <div class="tab-bar" id="period-tabs">
+    <button class="tab-btn active" onclick="setPeriod('hourly',this)">Hourly</button>
+    <button class="tab-btn" onclick="setPeriod('daily',this)">Daily</button>
+    <button class="tab-btn" onclick="setPeriod('weekly',this)">Weekly</button>
+    <button class="tab-btn" onclick="setPeriod('monthly',this)">Monthly</button>
+    <button class="tab-btn" onclick="setPeriod('custom',this)">Custom</button>
+  </div>
+  <select class="form-control" style="width:200px" id="filter-cam">
+    <option value="">All Cameras</option>
+  </select>
+</div>
+
+<!-- Custom date range (hidden unless custom tab) -->
+<div id="custom-range" class="hidden flex gap-8 mb-24 align-center">
+  <input type="date" class="form-control" id="date-from" style="width:auto">
+  <span style="align-self:center;color:var(--text-dim)">to</span>
+  <input type="date" class="form-control" id="date-to" style="width:auto">
+  <button class="btn btn-primary" onclick="loadChart()">Apply Filter</button>
+</div>
+
+<!-- Totals row -->
+<div class="stats-grid mb-24">
+  <div class="stat-card">
+    <div class="stat-label">Total IN</div>
+    <div class="stat-value text-green" id="a-in">—</div>
+    <div class="stat-sub">Cumulative IN traffic</div>
+  </div>
+  <div class="stat-card" style="--accent:var(--red)">
+    <div class="stat-label">Total OUT</div>
+    <div class="stat-value" style="color:var(--red)" id="a-out">—</div>
+    <div class="stat-sub">Cumulative OUT traffic</div>
+  </div>
+  <div class="stat-card" style="--accent:var(--amber)">
+    <div class="stat-label">Occupancy</div>
+    <div class="stat-value" style="color:var(--amber)" id="a-occ">—</div>
+    <div class="stat-sub">Current net count</div>
+  </div>
+  <div class="stat-card" style="--accent:var(--blue)">
+    <div class="stat-label">Total Events</div>
+    <div class="stat-value" style="color:var(--blue)" id="a-total">—</div>
+    <div class="stat-sub">Log records count</div>
+  </div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header">
+    <span class="card-title" id="chart-title">Hourly Traffic</span>
+  </div>
+  <canvas id="main-chart" height="110"></canvas>
+</div>
+
+<!-- Per-camera breakdown -->
+<div class="card">
+  <div class="card-header"><span class="card-title">Per-Camera Traffic Breakdown</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Camera Name</th><th>IN Count</th><th>OUT Count</th><th>Net Occupancy</th></tr></thead>
+      <tbody id="breakdown-tbody">
+        <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px">Loading breakdown data…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const { API, fmt } = OBT;
+let period = 'hourly', chart;
+
+async function loadCameraFilter() {
+  const cams = await API.get('/api/cameras');
+  const sel = document.getElementById('filter-cam');
+  cams.forEach(c => sel.innerHTML += `<option value="${c.id}">${c.name}</option>`);
+  sel.addEventListener('change', () => { loadStats(); loadChart(); });
+}
+
+async function loadStats() {
+  const cid = document.getElementById('filter-cam').value;
+  const url = '/api/analytics/totals' + (cid ? `?camera_id=${cid}` : '');
+  const t = await API.get(url);
+  document.getElementById('a-in').textContent = fmt(t.total_in);
+  document.getElementById('a-out').textContent = fmt(t.total_out);
+  document.getElementById('a-occ').textContent = fmt(t.occupancy);
+  document.getElementById('a-total').textContent = fmt(t.total);
+}
+
+async function loadBreakdown() {
+  const cams = await API.get('/api/cameras');
+  const rows = await Promise.all(cams.map(async c => {
+    const t = await API.get(`/api/analytics/totals?camera_id=${c.id}`);
+    return { name: c.name, ...t };
+  }));
+  const tbody = document.getElementById('breakdown-tbody');
+  tbody.innerHTML = rows.map(r => `<tr>
+    <td><strong>${r.name}</strong></td>
+    <td class="text-green mono">${fmt(r.total_in)}</td>
+    <td style="color:var(--red)" class="mono">${fmt(r.total_out)}</td>
+    <td class="mono"><strong>${fmt(r.occupancy)}</strong></td>
+  </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px">No camera breakdown data available</td></tr>';
+}
+
+async function loadChart() {
+  const cid = document.getElementById('filter-cam').value || null;
+  const cidParam = cid ? `&camera_id=${cid}` : '';
+  let url, xKey, title;
+
+  if (period === 'custom') {
+    const from = document.getElementById('date-from').value;
+    const to = document.getElementById('date-to').value;
+    if (!from || !to) return;
+    url = `/api/analytics/custom?date_from=${from}&date_to=${to}${cidParam}`;
+    xKey = 'day'; title = 'Custom Date Range Traffic';
+  } else {
+    url = `/api/analytics/${period}${cid ? `?camera_id=${cid}` : ''}`;
+    xKey = period === 'hourly' ? 'hour' : period === 'daily' ? 'day' : period === 'weekly' ? 'week' : 'month';
+    title = `${period.charAt(0).toUpperCase() + period.slice(1)} Traffic Trend`;
+  }
+
+  document.getElementById('chart-title').textContent = title;
+
+  const data = await API.get(url);
+  const labels = data.map(d => {
+    const v = d[xKey];
+    if (period === 'hourly') return v?.split('T')[1] + ':00';
+    return v || '';
+  });
+
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById('main-chart'), {
+    type: period === 'hourly' ? 'bar' : 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'IN',  data: data.map(d => d.in),  backgroundColor: 'rgba(114,171,82,.6)',  borderColor: '#72ab52', tension: .3, fill: period!=='hourly', borderRadius: 4 },
+        { label: 'OUT', data: data.map(d => d.out), backgroundColor: 'rgba(224,82,82,.4)',   borderColor: '#e05252', tension: .3, fill: false,              borderRadius: 4 },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'top' } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true } }
+    }
+  });
+}
+
+function setPeriod(p, btn) {
+  period = p;
+  document.querySelectorAll('#period-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('custom-range').classList.toggle('hidden', p !== 'custom');
+  if (p !== 'custom') loadChart();
+}
+
+// Set today's defaults for custom range
+const today = new Date().toISOString().slice(0,10);
+const weekAgo = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
+document.getElementById('date-from').value = weekAgo;
+document.getElementById('date-to').value = today;
+
+async function init() {
+  await loadCameraFilter();
+  await Promise.all([loadStats(), loadChart(), loadBreakdown()]);
+}
+init();
+</script>
+{% endblock %}
+

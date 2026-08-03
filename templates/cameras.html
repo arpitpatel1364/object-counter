@@ -1,0 +1,499 @@
+{% extends "base.html" %}
+{% block title %}Cameras{% endblock %}
+{% block page_title %}Camera Management{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-24">
+  <span class="text-muted" style="font-size:13px" id="cam-count">Loading…</span>
+  <button class="btn btn-primary" onclick="resetModal(); OBT.openModal('cam-modal')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Add Camera
+  </button>
+</div>
+
+<div id="alert-area"></div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>Name</th><th>Location</th><th>RTSP URL</th><th>ROI</th>
+        <th>Model</th><th>Status</th><th>Actions</th>
+      </tr></thead>
+      <tbody id="cam-tbody">
+        <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add/Edit Camera Modal -->
+<div class="modal-overlay" id="cam-modal">
+  <div class="modal" style="max-width:740px">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-title">Add Camera</span>
+      <button class="modal-close" onclick="OBT.closeModal('cam-modal')">×</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="cam-id">
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Camera Name *</label>
+          <input class="form-control" id="cam-name" placeholder="e.g. Entrance Cam 1">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Location</label>
+          <input class="form-control" id="cam-location" placeholder="e.g. Main Gate">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">RTSP URL / Video Source *</label>
+        <input class="form-control" id="cam-url" placeholder="rtsp://user:pass@ip:554/stream  or  webcam:0">
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">AI Model</label>
+          <select class="form-control" id="cam-model" onchange="loadModelClasses()">
+            <option value="">Default Model</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">ROI Type</label>
+          <select class="form-control" id="cam-roi-type" onchange="onRoiTypeChange()">
+            <option value="line">Line Crossing (IN/OUT)</option>
+            <option value="rectangle">Rectangle (Occupancy)</option>
+            <option value="polygon">Polygon (Occupancy)</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Confidence Threshold</label>
+          <input class="form-control" id="cam-conf" type="number" step="0.05" min="0.1" max="1" value="0.4">
+        </div>
+        <div class="form-group">
+          <label class="form-label">IoU Threshold</label>
+          <input class="form-control" id="cam-iou" type="number" step="0.05" min="0.1" max="1" value="0.5">
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Count Mode</label>
+          <select class="form-control" id="cam-count-mode">
+            <option value="both">Count IN + OUT</option>
+            <option value="in">Count IN only</option>
+            <option value="out">Count OUT only</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Direction</label>
+          <select class="form-control" id="cam-flip">
+            <option value="0">Normal (default)</option>
+            <option value="1">Flipped (swap IN/OUT)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Interactive ROI Canvas Drawer -->
+      <div class="form-group">
+        <label class="form-label">Interactive Visual ROI Drawer</label>
+        <div class="roi-drawer-container">
+          <div class="roi-canvas-bar">
+            <span class="roi-canvas-title" id="roi-instruction">Click 2 points on canvas to draw crossing line</span>
+            <div class="flex gap-8">
+              <button type="button" class="btn btn-outline btn-sm" onclick="clearRoiCanvas()">Clear Points</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="resetDefaultRoi()">Default ROI</button>
+            </div>
+          </div>
+          <div class="roi-canvas-wrap">
+            <canvas id="roi-canvas" width="640" height="360"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Track Classes (from model)</label>
+        <div id="class-checkboxes" style="display:flex;flex-wrap:wrap;gap:8px;padding:12px;background:var(--bg-3);border-radius:var(--radius);min-height:44px">
+          <span class="text-muted" style="font-size:12px">Select a model to see classes</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">ROI Coordinates (JSON auto-generated)</label>
+        <textarea class="form-control" id="cam-roi-data" rows="2"
+          placeholder='{"line":[[0,180],[640,180]]}'></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="OBT.closeModal('cam-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCamera()">Save Camera</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const { API, showAlert, openModal, closeModal } = OBT;
+const alertArea = document.getElementById('alert-area');
+let cameras = [], models = [];
+let roiPoints = [];
+let streamBgImg = null;
+
+// Canvas setup
+const canvas = document.getElementById('roi-canvas');
+const ctx = canvas.getContext('2d');
+
+function onRoiTypeChange() {
+  resetDefaultRoi();
+}
+
+function updateRoiInstruction() {
+  const type = document.getElementById('cam-roi-type').value;
+  const label = document.getElementById('roi-instruction');
+  if (type === 'line') label.textContent = 'Click 2 points on canvas to draw crossing line (P1 → P2)';
+  else if (type === 'rectangle') label.textContent = 'Click 2 points (top-left & bottom-right) for rectangle zone';
+  else label.textContent = 'Click 3+ points for polygon ROI. Click first point again or reset to finish.';
+}
+
+function clearRoiCanvas() {
+  roiPoints = [];
+  document.getElementById('cam-roi-data').value = '{}';
+  drawRoiCanvas();
+}
+
+function resetDefaultRoi() {
+  const type = document.getElementById('cam-roi-type').value;
+  if (type === 'line') {
+    roiPoints = [[0, 180], [640, 180]];
+    document.getElementById('cam-roi-data').value = JSON.stringify({ line: roiPoints });
+  } else if (type === 'rectangle') {
+    roiPoints = [[100, 80], [540, 280]];
+    document.getElementById('cam-roi-data').value = JSON.stringify({ rect: [100, 80, 540, 280] });
+  } else {
+    roiPoints = [[100, 80], [540, 80], [540, 280], [100, 280]];
+    document.getElementById('cam-roi-data').value = JSON.stringify({ polygon: roiPoints });
+  }
+  updateRoiInstruction();
+  drawRoiCanvas();
+}
+
+// Sync text area manual edits to canvas
+document.getElementById('cam-roi-data').addEventListener('input', e => {
+  try {
+    const rd = JSON.parse(e.target.value || '{}');
+    const type = document.getElementById('cam-roi-type').value;
+    if (type === 'line' && rd.line) roiPoints = rd.line;
+    else if (type === 'rectangle' && rd.rect) roiPoints = [[rd.rect[0], rd.rect[1]], [rd.rect[2], rd.rect[3]]];
+    else if (type === 'polygon' && rd.polygon) roiPoints = rd.polygon;
+    drawRoiCanvas();
+  } catch {}
+});
+
+canvas.addEventListener('click', e => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const x = Math.round((e.clientX - rect.left) * scaleX);
+  const y = Math.round((e.clientY - rect.top) * scaleY);
+
+  const type = document.getElementById('cam-roi-type').value;
+
+  if (type === 'line') {
+    if (roiPoints.length >= 2) roiPoints = [];
+    roiPoints.push([x, y]);
+    if (roiPoints.length === 2) {
+      document.getElementById('cam-roi-data').value = JSON.stringify({ line: roiPoints });
+    }
+  } else if (type === 'rectangle') {
+    if (roiPoints.length >= 2) roiPoints = [];
+    roiPoints.push([x, y]);
+    if (roiPoints.length === 2) {
+      const x1 = Math.min(roiPoints[0][0], roiPoints[1][0]);
+      const y1 = Math.min(roiPoints[0][1], roiPoints[1][1]);
+      const x2 = Math.max(roiPoints[0][0], roiPoints[1][0]);
+      const y2 = Math.max(roiPoints[0][1], roiPoints[1][1]);
+      document.getElementById('cam-roi-data').value = JSON.stringify({ rect: [x1, y1, x2, y2] });
+    }
+  } else if (type === 'polygon') {
+    roiPoints.push([x, y]);
+    if (roiPoints.length >= 3) {
+      document.getElementById('cam-roi-data').value = JSON.stringify({ polygon: roiPoints });
+    }
+  }
+  drawRoiCanvas();
+});
+
+function drawRoiCanvas() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (streamBgImg && streamBgImg.complete && streamBgImg.naturalWidth > 0) {
+    ctx.drawImage(streamBgImg, 0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  } else {
+    // Background grid
+    ctx.fillStyle = '#0a0a0a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+  }
+
+  const type = document.getElementById('cam-roi-type').value;
+
+  // Draw points & labels
+  roiPoints.forEach(([x, y], idx) => {
+    ctx.fillStyle = '#72ab52';
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText(`P${idx + 1}`, x + 10, y - 6);
+  });
+
+  if (type === 'line' && roiPoints.length === 2) {
+    ctx.strokeStyle = '#00c8ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(roiPoints[0][0], roiPoints[0][1]);
+    ctx.lineTo(roiPoints[1][0], roiPoints[1][1]);
+    ctx.stroke();
+
+    // Direction arrow
+    const midX = (roiPoints[0][0] + roiPoints[1][0]) / 2;
+    const midY = (roiPoints[0][1] + roiPoints[1][1]) / 2;
+    ctx.fillStyle = '#00c8ff';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText('IN →', midX + 8, midY - 8);
+  } else if (type === 'rectangle' && roiPoints.length === 2) {
+    const x1 = Math.min(roiPoints[0][0], roiPoints[1][0]);
+    const y1 = Math.min(roiPoints[0][1], roiPoints[1][1]);
+    const w = Math.abs(roiPoints[1][0] - roiPoints[0][0]);
+    const h = Math.abs(roiPoints[1][1] - roiPoints[0][1]);
+
+    ctx.strokeStyle = '#00c8ff';
+    ctx.fillStyle = 'rgba(0, 200, 255, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.fillRect(x1, y1, w, h);
+    ctx.strokeRect(x1, y1, w, h);
+
+    ctx.fillStyle = '#00c8ff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText(`ROI Zone (${w}x${h})`, x1 + 8, y1 + 18);
+  } else if (type === 'polygon' && roiPoints.length >= 2) {
+    ctx.strokeStyle = '#00c8ff';
+    ctx.fillStyle = 'rgba(0, 200, 255, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(roiPoints[0][0], roiPoints[0][1]);
+    for (let i = 1; i < roiPoints.length; i++) {
+      ctx.lineTo(roiPoints[i][0], roiPoints[i][1]);
+    }
+    if (roiPoints.length >= 3) ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+async function loadCameras() {
+  const tbody = document.getElementById('cam-tbody');
+  try {
+    cameras = await API.get('/api/cameras');
+    const status = await API.get('/api/cameras/status').catch(() => []);
+    const statusMap = Object.fromEntries(status.map(s => [s.camera_id, s]));
+    document.getElementById('cam-count').textContent = `${cameras.length} camera${cameras.length !== 1 ? 's' : ''} configured`;
+
+    if (!cameras.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:40px">No cameras configured — click "+ Add Camera" to start</td></tr>';
+      return;
+    }
+    tbody.innerHTML = cameras.map(c => {
+      const s = statusMap[c.id] || {};
+      const st = s.status || (c.enabled ? 'idle' : 'disabled');
+      return `<tr>
+        <td><strong>${c.name}</strong></td>
+        <td>${c.location || '—'}</td>
+        <td class="mono" style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis">${c.rtsp_url}</td>
+        <td><span class="badge badge-blue">${c.roi_type || 'line'}</span></td>
+        <td>${c.model_id ? 'Custom' : 'Default'}</td>
+        <td><span class="badge badge-${st==='running'?'green':st==='idle'?'amber':'red'}">${st}</span></td>
+        <td>
+          <div class="flex gap-8">
+            <button class="btn btn-outline btn-sm" onclick="editCamera(${c.id})">Edit</button>
+            <button class="btn btn-outline btn-sm" onclick="toggleCam(${c.id})">${c.enabled ? 'Disable' : 'Enable'}</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteCamera(${c.id})">Delete</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+  } catch (e) {
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--red);padding:40px">Unable to load cameras. Ensure backend app.py is running. (${e.message})</td></tr>`;
+    }
+  }
+}
+
+async function loadModels() {
+  try {
+    models = await API.get('/api/models');
+    const sel = document.getElementById('cam-model');
+    sel.innerHTML = '<option value="">Default Model</option>' +
+      models.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+  } catch (e) {
+    models = [];
+  }
+}
+
+
+async function loadModelClasses() {
+  const modelId = document.getElementById('cam-model').value;
+  const container = document.getElementById('class-checkboxes');
+  if (!modelId) {
+    container.innerHTML = '<span class="text-muted" style="font-size:12px">Select a custom AI model to view & filter target classes</span>';
+    return;
+  }
+  const m = models.find(x => x.id == modelId);
+  if (!m) return;
+  let classes = [];
+  try { classes = JSON.parse(m.classes || '[]'); } catch {}
+  container.innerHTML = classes.map(cls =>
+    `<label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:var(--bg-2);padding:5px 10px;border-radius:6px;border:1px solid var(--border)">
+      <input type="checkbox" value="${cls}" class="cls-check"> ${cls}
+    </label>`
+  ).join('') || '<span class="text-muted" style="font-size:12px">No classes found in model</span>';
+}
+
+function resetModal() {
+  streamBgImg = null;
+  document.getElementById('cam-id').value = '';
+  document.getElementById('cam-name').value = '';
+  document.getElementById('cam-location').value = '';
+  document.getElementById('cam-url').value = '';
+  document.getElementById('cam-conf').value = '0.4';
+  document.getElementById('cam-iou').value = '0.5';
+  document.getElementById('cam-flip').value = '0';
+  document.getElementById('cam-count-mode').value = 'both';
+  document.getElementById('cam-roi-type').value = 'line';
+  document.getElementById('cam-roi-data').value = '{"line":[[0,180],[640,180]]}';
+  document.getElementById('cam-model').value = '';
+  document.getElementById('class-checkboxes').innerHTML =
+    '<span class="text-muted" style="font-size:12px">Select a custom AI model to view & filter target classes</span>';
+  document.getElementById('modal-title').textContent = 'Add Camera';
+  roiPoints = [[0, 180], [640, 180]];
+  updateRoiInstruction();
+  drawRoiCanvas();
+}
+
+async function editCamera(id) {
+  const cam = cameras.find(c => c.id === id);
+  if (!cam) return;
+  resetModal();
+  document.getElementById('modal-title').textContent = 'Edit Camera';
+  document.getElementById('cam-id').value = cam.id;
+  document.getElementById('cam-name').value = cam.name;
+  document.getElementById('cam-location').value = cam.location || '';
+  document.getElementById('cam-url').value = cam.rtsp_url;
+  document.getElementById('cam-conf').value = cam.confidence;
+  document.getElementById('cam-iou').value = cam.iou;
+  document.getElementById('cam-flip').value = cam.flip_direction;
+  document.getElementById('cam-count-mode').value = cam.count_mode || 'both';
+  document.getElementById('cam-roi-type').value = cam.roi_type || 'line';
+  document.getElementById('cam-roi-data').value = cam.roi_data || '{}';
+
+  // Load stream frame preview onto canvas background if active
+  const img = new Image();
+  img.crossOrigin = 'Anonymous';
+  img.onload = () => { streamBgImg = img; drawRoiCanvas(); };
+  img.src = `/stream/${cam.id}?t=${Date.now()}`;
+
+  // Parse canvas ROI points
+  try {
+    const rd = JSON.parse(cam.roi_data || '{}');
+    if (rd.line) roiPoints = rd.line;
+    else if (rd.rect) roiPoints = [[rd.rect[0], rd.rect[1]], [rd.rect[2], rd.rect[3]]];
+    else if (rd.polygon) roiPoints = rd.polygon;
+  } catch { roiPoints = []; }
+
+  if (cam.model_id) {
+    document.getElementById('cam-model').value = cam.model_id;
+    await loadModelClasses();
+    let selCls = [];
+    try { selCls = JSON.parse(cam.selected_classes || '[]'); } catch {}
+    document.querySelectorAll('.cls-check').forEach(cb => {
+      if (selCls.includes(cb.value)) cb.checked = true;
+    });
+  }
+  updateRoiInstruction();
+  drawRoiCanvas();
+  openModal('cam-modal');
+}
+
+async function saveCamera() {
+  const id = document.getElementById('cam-id').value;
+  const selectedClasses = Array.from(document.querySelectorAll('.cls-check:checked')).map(cb => cb.value);
+  const roiDataRaw = document.getElementById('cam-roi-data').value.trim() || '{}';
+
+  try {
+    JSON.parse(roiDataRaw);
+  } catch (e) {
+    return showAlert(alertArea, 'error', 'Invalid ROI Coordinates JSON format');
+  }
+
+  const modelVal = document.getElementById('cam-model').value;
+  const body = {
+    name: document.getElementById('cam-name').value.trim(),
+    location: document.getElementById('cam-location').value.trim(),
+    rtsp_url: document.getElementById('cam-url').value.trim(),
+    roi_type: document.getElementById('cam-roi-type').value,
+    roi_data: roiDataRaw,
+    selected_classes: JSON.stringify(selectedClasses),
+    model_id: modelVal ? parseInt(modelVal) : null,
+    confidence: parseFloat(document.getElementById('cam-conf').value) || 0.4,
+    iou: parseFloat(document.getElementById('cam-iou').value) || 0.5,
+    flip_direction: parseInt(document.getElementById('cam-flip').value) || 0,
+    count_mode: document.getElementById('cam-count-mode').value,
+    enabled: 1,
+  };
+  if (!body.name || !body.rtsp_url) return showAlert(alertArea, 'error', 'Camera Name and RTSP URL are required');
+
+  try {
+    if (id) { await API.put(`/api/cameras/${id}`, body); }
+    else     { await API.post('/api/cameras', body); }
+    closeModal('cam-modal');
+    showAlert(alertArea, 'success', 'Camera saved successfully');
+    loadCameras();
+  } catch (e) {
+    showAlert(alertArea, 'error', 'Error saving camera: ' + e.message);
+  }
+}
+
+async function toggleCam(id) {
+  await API.post(`/api/cameras/${id}/toggle`);
+  loadCameras();
+}
+
+async function deleteCamera(id) {
+  if (!confirm('Delete this camera configuration? This action cannot be undone.')) return;
+  await API.del(`/api/cameras/${id}`);
+  loadCameras();
+}
+
+async function init() {
+  await Promise.all([loadCameras(), loadModels()]);
+  drawRoiCanvas();
+}
+init();
+</script>
+{% endblock %}
+
+

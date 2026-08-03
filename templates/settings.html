@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block page_title %}Settings{% endblock %}
+
+{% block content %}
+<div id="alert-area" class="mb-16"></div>
+
+<div class="grid-2">
+  <div>
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">Detection Defaults</span></div>
+      <div class="form-group">
+        <label class="form-label">Default Confidence Threshold</label>
+        <input class="form-control" id="s-conf" type="number" step="0.05" min="0.1" max="1" value="0.4">
+        <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Min detection confidence threshold (0.10 to 1.00)</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Default IoU Threshold</label>
+        <input class="form-control" id="s-iou" type="number" step="0.05" min="0.1" max="1" value="0.5">
+        <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Intersection over Union NMS threshold</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Frame Skip Interval</label>
+        <input class="form-control" id="s-frame-skip" type="number" min="1" max="10" value="2">
+        <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Process every Nth frame (higher value reduces CPU overhead)</div>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">Camera Limits & Stream Timeout</span></div>
+      <div class="form-group">
+        <label class="form-label">Max Concurrent Cameras</label>
+        <input class="form-control" id="s-max-cams" type="number" min="1" max="20" value="5">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Stream Reconnect Timeout (seconds)</label>
+        <input class="form-control" id="s-timeout" type="number" min="5" max="60" value="10">
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">AI Engine & Model</span></div>
+      <div class="form-group">
+        <label class="form-label">Default Model Path</label>
+        <input class="form-control" id="s-model-path" value="models/default.pt">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tracker Algorithm</label>
+        <select class="form-control" id="s-tracker">
+          <option value="bytetrack.yaml">ByteTrack</option>
+          <option value="botsort.yaml">BoT-SORT</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">Database Administration</span></div>
+      <div class="form-group">
+        <label class="form-label">Database File</label>
+        <input class="form-control" id="s-db" value="obt-counter.db">
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="clearLogs()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        Clear All Detection Logs
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span class="card-title">System Overview</span></div>
+      <div style="font-size:13px;color:var(--text-dim);line-height:2">
+        <div>Version: <strong style="color:var(--text)">1.0.0 (Offline Base)</strong></div>
+        <div>Backend Framework: <strong style="color:var(--text)">FastAPI + Python 3</strong></div>
+        <div>Tracking Engine: <strong style="color:var(--text)">ByteTrack (Ultralytics / Centroid fallback)</strong></div>
+        <div>Detection Engine: <strong style="color:var(--text)">YOLO (Dynamic Class Extraction)</strong></div>
+        <div>Database: <strong style="color:var(--text)">SQLite WAL Mode</strong></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="flex-end" style="margin-top:24px">
+  <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const { API, showAlert } = OBT;
+const alertArea = document.getElementById('alert-area');
+
+const FIELDS = {
+  'CONFIDENCE': 's-conf',
+  'IOU': 's-iou',
+  'FRAME_SKIP': 's-frame-skip',
+  'MAX_CAMERAS': 's-max-cams',
+  'STREAM_TIMEOUT': 's-timeout',
+  'MODEL_PATH': 's-model-path',
+  'TRACKER': 's-tracker',
+  'DATABASE': 's-db',
+};
+
+async function loadSettings() {
+  const data = await API.get('/api/settings');
+  for (const [key, elId] of Object.entries(FIELDS)) {
+    const el = document.getElementById(elId);
+    if (el && data[key] !== undefined) el.value = data[key];
+  }
+}
+
+async function saveSettings() {
+  const bulk = {};
+  for (const [key, elId] of Object.entries(FIELDS)) {
+    const el = document.getElementById(elId);
+    if (el) bulk[key] = el.value;
+  }
+  try {
+    await API.post('/api/settings/bulk', bulk);
+    showAlert(alertArea, 'success', 'Settings saved successfully');
+  } catch (e) {
+    showAlert(alertArea, 'error', e.message);
+  }
+}
+
+async function clearLogs() {
+  if (!confirm('Clear ALL detection logs and hourly count summaries? This cannot be undone.')) return;
+  try {
+    await fetch('/api/analytics/clear', { method: 'DELETE' });
+    showAlert(alertArea, 'success', 'All detection logs cleared successfully');
+  } catch (e) {
+    showAlert(alertArea, 'error', 'Clear failed: ' + e.message);
+  }
+}
+
+loadSettings();
+</script>
+{% endblock %}
+

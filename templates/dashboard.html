@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="stats-grid" id="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total IN</div>
+    <div class="stat-value text-green" id="s-in">—</div>
+    <div class="stat-sub">All cameras cumulative</div>
+  </div>
+  <div class="stat-card" style="--accent:var(--red)">
+    <div class="stat-label">Total OUT</div>
+    <div class="stat-value" style="color:var(--red)" id="s-out">—</div>
+    <div class="stat-sub">All cameras cumulative</div>
+  </div>
+  <div class="stat-card" style="--accent:var(--amber)">
+    <div class="stat-label">Occupancy</div>
+    <div class="stat-value" style="color:var(--amber)" id="s-occ">—</div>
+    <div class="stat-sub">Current (IN − OUT)</div>
+  </div>
+  <div class="stat-card" style="--accent:var(--blue)">
+    <div class="stat-label">Active Cameras</div>
+    <div class="stat-value" style="color:var(--blue)" id="s-cams">—</div>
+    <div class="stat-sub">Running pipelines</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total Events</div>
+    <div class="stat-value" id="s-total">—</div>
+    <div class="stat-sub">All time</div>
+  </div>
+</div>
+
+<!-- Charts row -->
+<div class="grid-2 mb-24">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">24-Hour Traffic</span>
+      <select class="form-control" style="width:auto;padding:5px 10px;font-size:12px" id="hourly-cam">
+        <option value="">All Cameras</option>
+      </select>
+    </div>
+    <canvas id="chart-hourly" height="200"></canvas>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">30-Day Trend</span>
+    </div>
+    <canvas id="chart-daily" height="200"></canvas>
+  </div>
+</div>
+
+<!-- Camera status table + recent events -->
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Camera Status</span>
+      <a href="/live" class="btn btn-outline btn-sm">Live View →</a>
+    </div>
+    <div class="table-wrap">
+      <table id="cam-status-table">
+        <thead><tr>
+          <th>Camera</th><th>Status</th><th>FPS</th><th>IN</th><th>OUT</th>
+        </tr></thead>
+        <tbody id="cam-status-body">
+          <tr><td colspan="5" class="text-muted" style="text-align:center;padding:24px">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Recent Events</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Time</th><th>Cam</th><th>Class</th><th>Event</th></tr></thead>
+        <tbody id="events-body">
+          <tr><td colspan="4" class="text-muted" style="text-align:center;padding:24px">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const { API, fmt } = OBT;
+let hourlyChart, dailyChart;
+
+async function loadStats() {
+  const [tot, status] = await Promise.all([
+    API.get('/api/analytics/totals'),
+    API.get('/api/cameras/status'),
+  ]);
+  document.getElementById('s-in').textContent = fmt(tot.total_in);
+  document.getElementById('s-out').textContent = fmt(tot.total_out);
+  document.getElementById('s-occ').textContent = fmt(tot.occupancy);
+  document.getElementById('s-cams').textContent = status.filter(c => c.status === 'running').length;
+  document.getElementById('s-total').textContent = fmt(tot.total);
+
+  // Camera table
+  const tbody = document.getElementById('cam-status-body');
+  tbody.innerHTML = status.length ? status.map(c => `
+    <tr>
+      <td><strong>${c.name}</strong></td>
+      <td><span class="badge badge-${c.status==='running'?'green':'red'}">${c.status}</span></td>
+      <td class="mono">${c.fps}</td>
+      <td class="text-green mono">${c.total_in}</td>
+      <td style="color:var(--red)" class="mono">${c.total_out}</td>
+    </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px">No cameras configured</td></tr>';
+}
+
+async function loadHourly(cameraId) {
+  const url = '/api/analytics/hourly' + (cameraId ? `?camera_id=${cameraId}` : '');
+  const data = await API.get(url);
+  const labels = data.map(d => d.hour.split('T')[1] + ':00');
+  const inData = data.map(d => d.in);
+  const outData = data.map(d => d.out);
+  if (hourlyChart) hourlyChart.destroy();
+  hourlyChart = new Chart(document.getElementById('chart-hourly'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'IN', data: inData, backgroundColor: 'rgba(114,171,82,.7)', borderRadius: 4 },
+        { label: 'OUT', data: outData, backgroundColor: 'rgba(224,82,82,.6)', borderRadius: 4 },
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'top' } }, scales: { x: { grid: { display: false } } } }
+  });
+}
+
+async function loadDaily() {
+  const data = await API.get('/api/analytics/daily');
+  const labels = data.map(d => d.day.slice(5));
+  if (dailyChart) dailyChart.destroy();
+  dailyChart = new Chart(document.getElementById('chart-daily'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'IN', data: data.map(d=>d.in), borderColor: '#72ab52', backgroundColor: 'rgba(114,171,82,.12)', tension: .3, fill: true },
+        { label: 'OUT', data: data.map(d=>d.out), borderColor: '#e05252', backgroundColor: 'rgba(224,82,82,.06)', tension: .3 },
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'top' } } }
+  });
+}
+
+async function loadEvents() {
+  const data = await API.get('/api/analytics/events?limit=20');
+  const tbody = document.getElementById('events-body');
+  tbody.innerHTML = data.length ? data.map(e => `
+    <tr>
+      <td class="mono" style="font-size:11px;color:var(--text-dim)">${e.timestamp?.slice(11,19) || '—'}</td>
+      <td>Cam ${e.camera_id}</td>
+      <td>${e.class_name || '—'}</td>
+      <td><span class="badge ${e.event_type==='IN'?'badge-green':'badge-red'}">${e.event_type}</span></td>
+    </tr>`).join('') : '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px">No events recorded yet</td></tr>';
+}
+
+async function populateCameraFilter() {
+  const cams = await API.get('/api/cameras');
+  const sel = document.getElementById('hourly-cam');
+  cams.forEach(c => { sel.innerHTML += `<option value="${c.id}">${c.name}</option>`; });
+  sel.addEventListener('change', () => loadHourly(sel.value));
+}
+
+async function init() {
+  await Promise.all([loadStats(), loadHourly(''), loadDaily(), loadEvents(), populateCameraFilter()]);
+}
+
+init();
+setInterval(() => { loadStats(); loadEvents(); }, 8000);
+</script>
+{% endblock %}
+

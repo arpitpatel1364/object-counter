@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Live Monitor{% endblock %}
+{% block page_title %}Live Monitor{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-24">
+  <div class="tab-bar">
+    <button class="tab-btn active" data-cols="2" onclick="setLayout(2,this)">2 Grid</button>
+    <button class="tab-btn" data-cols="3" onclick="setLayout(3,this)">3 Grid</button>
+    <button class="tab-btn" data-cols="1" onclick="setLayout(1,this)">Single</button>
+  </div>
+  <div class="flex gap-8 align-center" style="font-size:12px;color:var(--text-dim)">
+    <span class="pulse" style="width:6px;height:6px"></span> Streams auto-refresh
+  </div>
+</div>
+
+<div class="camera-grid" id="camera-grid">
+  <div style="text-align:center;color:var(--text-muted);padding:60px;grid-column:1/-1">Loading active camera feeds…</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const { API } = OBT;
+let cols = 2;
+
+function setLayout(n, btn) {
+  cols = n;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderGrid(window._cameras || []);
+}
+
+function renderGrid(cameras) {
+  const grid = document.getElementById('camera-grid');
+  const runningCams = cameras.filter(c => c.status !== 'stopped');
+
+  if (!runningCams.length) {
+    grid.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);padding:60px;grid-column:1/-1">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin:0 auto 12px;display:block;opacity:0.5"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+      No active camera streams running.<br><a href="/cameras" class="btn btn-primary btn-sm" style="margin-top:16px">Add or Enable Cameras →</a>
+    </div>`;
+    return;
+  }
+
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  grid.innerHTML = runningCams.map(c => `
+    <div class="cam-card">
+      <div class="stream-wrap">
+        <img class="stream-img" src="/stream/${c.camera_id}" alt="${c.name}"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="stream-offline" style="display:none">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 1l22 22"/><path d="M21 21l-4.35-4.35M23 7l-7 5 1.5 1.07"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          <span style="font-weight:600">Stream Offline</span>
+        </div>
+      </div>
+      <div class="cam-info">
+        <div>
+          <div class="cam-name">${c.name}</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${c.status} · ${c.fps} FPS · ${c.active_tracks} active tracks</div>
+        </div>
+        <div class="cam-counts">↑${c.total_in} ↓${c.total_out}</div>
+      </div>
+    </div>`).join('');
+}
+
+async function refresh() {
+  try {
+    const data = await API.get('/api/cameras/status');
+    window._cameras = data;
+    renderGrid(data);
+  } catch {}
+}
+
+refresh();
+setInterval(refresh, 4000);
+</script>
+{% endblock %}
+

@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}Demo{% endblock %}
+{% block page_title %}Product Demo{% endblock %}
+
+{% block content %}
+<div class="demo-hero">
+  <div style="display:inline-flex;align-items:center;gap:8px;background:var(--green-dim);border:1px solid var(--green-glow);border-radius:20px;padding:6px 16px;font-size:12.5px;color:var(--green);font-weight:600;margin-bottom:24px">
+    <span class="pulse" style="width:6px;height:6px"></span> AI-Powered · Real-Time · Multi-Camera Object Counter
+  </div>
+  <h1>Multi-Camera Object Counter</h1>
+  <p>Track anything that moves. Count what matters. See it happen live — powered by YOLO and ByteTrack on any RTSP stream or video feed.</p>
+  <div style="display:flex;justify-content:center;gap:14px;margin-top:32px">
+    <a href="/cameras" class="btn btn-primary" style="padding:12px 26px;font-size:14px">Get Started →</a>
+    <a href="/live" class="btn btn-outline" style="padding:12px 26px;font-size:14px">Live Monitor</a>
+  </div>
+</div>
+
+<!-- Simulated screenshot / showcase -->
+<div style="margin-bottom:32px">
+  <div class="section-title mb-16">System Architecture & Capabilities</div>
+  <div class="showcase-grid">
+    <div class="showcase-img">
+      <svg width="100%" height="100%" viewBox="0 0 400 250" xmlns="http://www.w3.org/2000/svg" style="display:block">
+        <rect width="400" height="250" fill="#111"/>
+        <rect x="0" y="0" width="400" height="250" fill="url(#g1)"/>
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#182e14"/>
+            <stop offset="100%" stop-color="#111"/>
+          </linearGradient>
+        </defs>
+        <!-- Counting line -->
+        <line x1="0" y1="125" x2="400" y2="125" stroke="#00c8ff" stroke-width="2" stroke-dasharray="8,4"/>
+        <text x="8" y="115" fill="#00c8ff" font-size="10" font-family="monospace">→ IN</text>
+        <!-- Bounding boxes -->
+        <rect x="60" y="80" width="70" height="90" fill="none" stroke="#72ab52" stroke-width="2" rx="2"/>
+        <text x="60" y="76" fill="#72ab52" font-size="10" font-family="monospace">person #1</text>
+        <rect x="180" y="100" width="65" height="85" fill="none" stroke="#72ab52" stroke-width="2" rx="2"/>
+        <text x="180" y="96" fill="#72ab52" font-size="10" font-family="monospace">person #2</text>
+        <rect x="280" y="70" width="80" height="100" fill="none" stroke="#e0a852" stroke-width="2" rx="2"/>
+        <text x="280" y="66" fill="#e0a852" font-size="10" font-family="monospace">box #3</text>
+        <!-- Centroids -->
+        <circle cx="95" cy="125" r="4" fill="white"/>
+        <circle cx="213" cy="143" r="4" fill="white"/>
+        <!-- HUD -->
+        <rect x="0" y="0" width="190" height="56" fill="rgba(33,33,33,.85)"/>
+        <text x="8" y="20" fill="#72ab52" font-size="13" font-family="monospace" font-weight="bold">IN: 12   OUT: 8</text>
+        <text x="8" y="38" fill="#aaa" font-size="10" font-family="monospace">FPS: 28.4   Tracks: 3</text>
+        <text x="8" y="52" fill="#666" font-size="9" font-family="monospace">Warehouse Cam 1</text>
+      </svg>
+      <div class="showcase-caption">Line-crossing detection with tracked IDs and IN/OUT counts</div>
+    </div>
+
+    <div class="showcase-img">
+      <svg width="100%" height="100%" viewBox="0 0 400 250" xmlns="http://www.w3.org/2000/svg" style="display:block">
+        <rect width="400" height="250" fill="#0d1a0d"/>
+        <defs>
+          <linearGradient id="g2" x1="1" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#0d1a2a"/>
+            <stop offset="100%" stop-color="#0d0d0d"/>
+          </linearGradient>
+        </defs>
+        <rect width="400" height="250" fill="url(#g2)"/>
+        <!-- Dashboard UI sketch -->
+        <rect x="8" y="8" width="80" height="50" rx="6" fill="#1f2f1a" stroke="#72ab52" stroke-width="1"/>
+        <text x="14" y="26" fill="#666" font-size="7" font-family="sans-serif">TOTAL IN</text>
+        <text x="14" y="48" fill="#72ab52" font-size="20" font-family="monospace" font-weight="bold">4,821</text>
+        <rect x="98" y="8" width="80" height="50" rx="6" fill="#2a1a1a" stroke="#e05252" stroke-width="1"/>
+        <text x="104" y="26" fill="#666" font-size="7" font-family="sans-serif">TOTAL OUT</text>
+        <text x="104" y="48" fill="#e05252" font-size="20" font-family="monospace" font-weight="bold">4,610</text>
+        <rect x="188" y="8" width="80" height="50" rx="6" fill="#2a2010" stroke="#e0a852" stroke-width="1"/>
+        <text x="194" y="26" fill="#666" font-size="7" font-family="sans-serif">OCCUPANCY</text>
+        <text x="194" y="48" fill="#e0a852" font-size="20" font-family="monospace" font-weight="bold">211</text>
+        <rect x="278" y="8" width="80" height="50" rx="6" fill="#0f1f2a" stroke="#52a0e0" stroke-width="1"/>
+        <text x="284" y="26" fill="#666" font-size="7" font-family="sans-serif">ACTIVE CAMS</text>
+        <text x="284" y="48" fill="#52a0e0" font-size="20" font-family="monospace" font-weight="bold">4/5</text>
+        <!-- Bar chart -->
+        <rect x="8" y="70" width="370" height="120" rx="6" fill="#1a1a1a"/>
+        <text x="16" y="84" fill="#666" font-size="8" font-family="sans-serif">24-HOUR TRAFFIC</text>
+        <!-- Bars -->
+        <rect x="20"  y="120" width="12" height="56" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="36"  y="130" width="12" height="46" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="52"  y="110" width="12" height="66" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="68"  y="100" width="12" height="76" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="84"  y="90"  width="12" height="86" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="100" y="105" width="12" height="71" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="116" y="115" width="12" height="61" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="132" y="95"  width="12" height="81" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="148" y="108" width="12" height="68" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="164" y="118" width="12" height="58" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="180" y="103" width="12" height="73" rx="2" fill="rgba(114,171,82,.7)"/>
+        <rect x="196" y="88"  width="12" height="88" rx="2" fill="rgba(114,171,82,.7)"/>
+        <!-- OUT bars -->
+        <rect x="20"  y="148" width="12" height="28" rx="2" fill="rgba(224,82,82,.5)"/>
+        <rect x="36"  y="158" width="12" height="18" rx="2" fill="rgba(224,82,82,.5)"/>
+        <rect x="52"  y="144" width="12" height="32" rx="2" fill="rgba(224,82,82,.5)"/>
+        <!-- Camera list -->
+        <rect x="8" y="200" width="175" height="44" rx="6" fill="#1a1a1a"/>
+        <circle cx="20" cy="214" r="4" fill="#72ab52"/>
+        <text x="30" y="218" fill="#bbb" font-size="8" font-family="sans-serif">Entrance Cam — running 28fps</text>
+        <circle cx="20" cy="232" r="4" fill="#72ab52"/>
+        <text x="30" y="236" fill="#bbb" font-size="8" font-family="sans-serif">Exit Gate — running 27fps</text>
+        <rect x="193" y="200" width="187" height="44" rx="6" fill="#1a1a1a"/>
+        <circle cx="204" cy="214" r="4" fill="#72ab52"/>
+        <text x="214" y="218" fill="#bbb" font-size="8" font-family="sans-serif">Warehouse A — running 25fps</text>
+        <circle cx="204" cy="232" r="4" fill="#e0a852"/>
+        <text x="214" y="236" fill="#bbb" font-size="8" font-family="sans-serif">Loading Bay — idle</text>
+      </svg>
+      <div class="showcase-caption">Real-time analytics dashboard with multi-camera status</div>
+    </div>
+
+    <div class="showcase-img">
+      <svg width="100%" height="100%" viewBox="0 0 400 250" xmlns="http://www.w3.org/2000/svg" style="display:block">
+        <rect width="400" height="250" fill="#111"/>
+        <defs>
+          <linearGradient id="g3" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#1a1a2e"/>
+            <stop offset="100%" stop-color="#111"/>
+          </linearGradient>
+        </defs>
+        <rect width="400" height="250" fill="url(#g3)"/>
+        <!-- Model upload panel -->
+        <rect x="8" y="8" width="240" height="100" rx="8" fill="#1a1a1a" stroke="#313131" stroke-width="1"/>
+        <text x="16" y="24" fill="#666" font-size="7" font-family="sans-serif">AI MODEL UPLOAD</text>
+        <!-- upload zone -->
+        <rect x="16" y="32" width="224" height="68" rx="6" fill="none" stroke="#72ab52" stroke-width="1" stroke-dasharray="5,3"/>
+        <path d="M128 50 v20 M118 60 l10 -10 l10 10" stroke="#72ab52" stroke-width="2" fill="none"/>
+        <text x="128" y="82" fill="#aaa" font-size="9" font-family="sans-serif" text-anchor="middle">yolov8n.pt — 48 classes extracted</text>
+        <text x="128" y="94" fill="#666" font-size="8" font-family="sans-serif" text-anchor="middle">6.2 MB uploaded</text>
+        <!-- Classes list -->
+        <rect x="8" y="118" width="240" height="124" rx="8" fill="#1a1a1a" stroke="#313131" stroke-width="1"/>
+        <text x="16" y="134" fill="#666" font-size="7" font-family="sans-serif">EXTRACTED CLASSES — select to track</text>
+        <rect x="14" y="142" width="34" height="14" rx="7" fill="#1f3015"/><text x="31" y="153" fill="#72ab52" font-size="8" font-family="sans-serif" text-anchor="middle">person</text>
+        <rect x="54" y="142" width="22" height="14" rx="7" fill="#1f3015"/><text x="65" y="153" fill="#72ab52" font-size="8" font-family="sans-serif" text-anchor="middle">car</text>
+        <rect x="82" y="142" width="30" height="14" rx="7" fill="#313131"/><text x="97" y="153" fill="#888" font-size="8" font-family="sans-serif" text-anchor="middle">truck</text>
+        <rect x="118" y="142" width="34" height="14" rx="7" fill="#1f3015"/><text x="135" y="153" fill="#72ab52" font-size="8" font-family="sans-serif" text-anchor="middle">bicycle</text>
+        <rect x="158" y="142" width="24" height="14" rx="7" fill="#313131"/><text x="170" y="153" fill="#888" font-size="8" font-family="sans-serif" text-anchor="middle">bus</text>
+        <rect x="14" y="162" width="26" height="14" rx="7" fill="#313131"/><text x="27" y="173" fill="#888" font-size="8" font-family="sans-serif" text-anchor="middle">dog</text>
+        <rect x="46" y="162" width="26" height="14" rx="7" fill="#1f3015"/><text x="59" y="173" fill="#72ab52" font-size="8" font-family="sans-serif" text-anchor="middle">box</text>
+        <rect x="78" y="162" width="30" height="14" rx="7" fill="#313131"/><text x="93" y="173" fill="#888" font-size="8" font-family="sans-serif" text-anchor="middle">chair</text>
+        <rect x="114" y="162" width="36" height="14" rx="7" fill="#313131"/><text x="132" y="173" fill="#888" font-size="8" font-family="sans-serif" text-anchor="middle">keyboard</text>
+        <!-- ROI builder panel -->
+        <rect x="258" y="8" width="134" height="234" rx="8" fill="#1a1a1a" stroke="#313131" stroke-width="1"/>
+        <text x="266" y="24" fill="#666" font-size="7" font-family="sans-serif">ROI / COUNT LINE</text>
+        <rect x="266" y="30" width="118" height="74" rx="4" fill="#0d0d0d"/>
+        <line x1="266" y1="67" x2="384" y2="67" stroke="#00c8ff" stroke-width="1.5"/>
+        <rect x="290" y="40" width="30" height="40" fill="none" stroke="#72ab52" stroke-width="1.5" rx="1"/>
+        <rect x="336" y="45" width="28" height="36" fill="none" stroke="#72ab52" stroke-width="1.5" rx="1"/>
+        <text x="266" y="122" fill="#888" font-size="8" font-family="sans-serif">Mode:</text>
+        <rect x="266" y="128" width="55" height="16" rx="4" fill="#72ab52"/>
+        <text x="293" y="140" fill="#111" font-size="8" font-family="sans-serif" text-anchor="middle" font-weight="bold">Line Cross</text>
+        <rect x="327" y="128" width="55" height="16" rx="4" fill="#222"/>
+        <text x="354" y="140" fill="#888" font-size="8" font-family="sans-serif" text-anchor="middle">Rectangle</text>
+        <text x="266" y="162" fill="#888" font-size="8" font-family="sans-serif">Count:</text>
+        <rect x="266" y="168" width="36" height="14" rx="7" fill="#1f3015"/><text x="284" y="179" fill="#72ab52" font-size="7" font-family="sans-serif" text-anchor="middle">IN+OUT</text>
+        <rect x="308" y="168" width="22" height="14" rx="7" fill="#222"/><text x="319" y="179" fill="#888" font-size="7" font-family="sans-serif" text-anchor="middle">IN</text>
+        <rect x="336" y="168" width="24" height="14" rx="7" fill="#222"/><text x="348" y="179" fill="#888" font-size="7" font-family="sans-serif" text-anchor="middle">OUT</text>
+        <rect x="266" y="210" width="118" height="24" rx="6" fill="#72ab52"/>
+        <text x="325" y="226" fill="#111" font-size="10" font-family="sans-serif" text-anchor="middle" font-weight="bold">Save &amp; Apply →</text>
+      </svg>
+      <div class="showcase-caption">Dynamic model upload with class selection and ROI configuration</div>
+    </div>
+  </div>
+</div>
+
+<!-- Features -->
+<div class="section-title mb-16">Core Capabilities</div>
+<div class="feature-grid mb-32">
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+    </div>
+    <h3>Multi-Camera Support</h3>
+    <p>Run up to 5+ simultaneous RTSP streams, each with independent detection, tracking, and ROI logic.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+    </div>
+    <h3>Dynamic YOLO Models</h3>
+    <p>Upload any YOLO .pt or .onnx model. Classes are extracted automatically — select exactly what to count.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+    </div>
+    <h3>Line Crossing Counter</h3>
+    <p>Draw a virtual line. Objects that cross it are counted as IN or OUT using unique track IDs — no duplicates.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+    </div>
+    <h3>ByteTrack Tracking</h3>
+    <p>Each object is assigned a persistent track ID across frames. Lost tracks are recovered with a buffer window.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    </div>
+    <h3>Analytics Dashboard</h3>
+    <p>Hourly, daily, weekly, and monthly charts. Filter by camera. Export-ready data.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    </div>
+    <h3>Auto-Recovery</h3>
+    <p>Streams are automatically reconnected on failure. Health monitoring keeps all cameras in view.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/></svg>
+    </div>
+    <h3>ROI Modes</h3>
+    <p>Line crossing for IN/OUT counts. Rectangle or polygon ROI for zone occupancy monitoring.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    </div>
+    <h3>Optimised Performance</h3>
+    <p>Frame skipping, WAL SQLite, async stream workers, and minimal memory footprint for 24/7 operation.</p>
+  </div>
+</div>
+
+<!-- Quick start -->
+<div class="card">
+  <div class="card-header"><span class="card-title">Quick Start</span></div>
+  <div style="font-size:13px;color:var(--text-dim);line-height:1.9">
+    <div><strong style="color:var(--green)">1.</strong> Copy <code style="background:var(--bg-3);padding:2px 8px;border-radius:4px">.env.example</code> → <code style="background:var(--bg-3);padding:2px 8px;border-radius:4px">.env</code> and adjust settings</div>
+    <div><strong style="color:var(--green)">2.</strong> <code style="background:var(--bg-3);padding:2px 8px;border-radius:4px">pip install -r requirements.txt</code></div>
+    <div><strong style="color:var(--green)">3.</strong> <code style="background:var(--bg-3);padding:2px 8px;border-radius:4px">python app.py</code> — open <strong style="color:var(--text)">http://localhost:8000</strong></div>
+    <div><strong style="color:var(--green)">4.</strong> Go to <a href="/models" style="color:var(--green)">AI Models</a> → upload your YOLO model</div>
+    <div><strong style="color:var(--green)">5.</strong> Go to <a href="/cameras" style="color:var(--green)">Cameras</a> → add a camera with RTSP URL, assign model, select classes, draw ROI canvas</div>
+    <div><strong style="color:var(--green)">6.</strong> Watch <a href="/live" style="color:var(--green)">Live Monitor</a> and track counts in <a href="/" style="color:var(--green)">Dashboard</a></div>
+  </div>
+</div>
+{% endblock %}
+
